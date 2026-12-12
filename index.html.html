@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ocean Scene Console</title>
+<style>
+:root{color-scheme:dark;--bg:#07131d;--panel:#102432;--line:#294556;--text:#e8f3f7;--muted:#9bb4c0;--accent:#55c6d9}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Noto Sans JP",sans-serif}
+header{padding:16px 18px;border-bottom:1px solid var(--line);background:#0b1c28;display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+h1{font-size:18px;margin:0;letter-spacing:.04em}
+header p{margin:3px 0 0;color:var(--muted);font-size:12px}
+main{display:grid;grid-template-columns:minmax(250px,320px) 1fr;gap:14px;padding:14px;min-height:calc(100vh - 72px)}
+aside{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;height:max-content}
+h2{font-size:14px;margin:0 0 10px;color:#bfeaf0}
+.presets{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{border:1px solid #3c6274;background:#173747;color:var(--text);padding:10px;border-radius:8px;font:inherit;cursor:pointer}
+button:hover{background:#205064}
+button.primary{background:#176477;border-color:#3e9cac}
+.controls{display:grid;gap:12px;margin-top:18px}
+label{display:grid;grid-template-columns:1fr auto;gap:4px;color:#d7e7ed;font-size:13px}
+input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--accent)}
+output{color:var(--accent);font-variant-numeric:tabular-nums}
+.actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.actions button{flex:1}
+.note{font-size:11px;color:var(--muted);margin:14px 0 0}
+.viewer{display:flex;flex-direction:column;min-width:0;min-height:70vh}
+.viewerbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;background:var(--panel);border:1px solid var(--line);border-bottom:0;border-radius:12px 12px 0 0;font-size:12px;color:var(--muted)}
+iframe{width:100%;flex:1;min-height:70vh;border:1px solid var(--line);border-radius:0 0 12px 12px;background:#02080c}
+a{color:#8fe5f1}
+@media(max-width:800px){main{grid-template-columns:1fr}.viewer{min-height:65vh}iframe{min-height:65vh}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>OCEAN / SCENE CONSOLE</h1><p>Ocean描画エンジンを読み込み、海況プリセットを切り替える簡易コントローラー</p></div>
+  <button class="primary" id="openTab">エンジンを別タブで開く ↗</button>
+</header>
+<main>
+<aside>
+  <h2>シーンプリセット</h2>
+  <div class="presets">
+    <button data-preset="original">基準シーン</button>
+    <button data-preset="calm">穏やかな海</button>
+    <button data-preset="windy">風のある海</button>
+    <button data-preset="cloudy">曇天</button>
+  </div>
+  <div class="controls">
+    <label>風 <output id="windVal"></output><input id="wind" type="range" min="0" max="2" step=".05" value="1.15"></label>
+    <label>波 <output id="waveVal"></output><input id="wave" type="range" min="0" max="2" step=".05" value=".45"></label>
+    <label>波の乱れ <output id="chopVal"></output><input id="chop" type="range" min="0" max="2" step=".05" value=".20"></label>
+    <label>雲量 <output id="cloudVal"></output><input id="cloud" type="range" min="0" max="1" step=".01" value=".46"></label>
+    <label>水の透明度 <output id="clarityVal"></output><input id="clarity" type="range" min="0" max="1" step=".01" value=".10"></label>
+  </div>
+  <div class="actions">
+    <button class="primary" id="apply">シーンに反映</button>
+    <button id="reset">初期値</button>
+  </div>
+  <p class="note">※ スライダーを動かした後、「シーンに反映」を押すと再読み込みします。表示されない場合は「別タブで開く」を使ってね。</p>
+</aside>
+<section class="viewer">
+  <div class="viewerbar"><span>LIVE RENDER VIEW</span><span id="status">読み込み中…</span></div>
+  <iframe id="engine" title="Ocean rendering engine" allow="autoplay; fullscreen; xr-spatial-tracking" referrerpolicy="no-referrer"></iframe>
+</section>
+</main>
+<script>
+const BASE = "https://c51094377-crypto.github.io/Ocean/";
+const original = {q:"Auto",vol:"0.70",sun:"-1.0",az:"215",atmo:"1.00",cloud:"0.46",cdens:"1.25",cspeed:"1.0",wind:"1.15",wave:"0.45",chop:"0.20",foam:"0.00",clarity:"0.10",rays:"1.00",cx:"52.8",cy:"12.3",cz:"80.9",tx:"7.6",ty:"11.5",tz:"-11.2"};
+const presets = {
+ original:{},
+ calm:{wind:"0.35",wave:"0.18",chop:"0.10",cloud:"0.22",clarity:"0.72",foam:"0.05"},
+ windy:{wind:"1.65",wave:"1.25",chop:"1.05",cloud:"0.58",clarity:"0.18",foam:"0.55"},
+ cloudy:{wind:"0.75",wave:"0.35",chop:"0.25",cloud:"0.88",cdens:"1.45",sun:"-2.0",clarity:"0.15",foam:"0.05"}
+};
+const ids=["wind","wave","chop","cloud","clarity"];
+function values(){const v={...original};ids.forEach(k=>v[k]=document.getElementById(k).value);return v}
+function setControls(v){ids.forEach(k=>{document.getElementById(k).value=v[k]??original[k];document.getElementById(k+"Val").textContent=Number(document.getElementById(k).value).toFixed(2)})}
+function makeUrl(v){const u=new URL(BASE);Object.entries(v).forEach(([k,val])=>u.searchParams.set(k,val));return u.toString()}
+function load(){const url=makeUrl(values());document.getElementById("engine").src=url;document.getElementById("status").textContent="シーンを読み込みました";return url}
+ids.forEach(k=>document.getElementById(k).addEventListener("input",()=>document.getElementById(k+"Val").textContent=Number(document.getElementById(k).value).toFixed(2)));
+document.querySelectorAll("[data-preset]").forEach(b=>b.addEventListener("click",()=>{const key=b.dataset.preset;setControls({...original,...presets[key]});load()}));
+document.getElementById("apply").addEventListener("click",load);
+document.getElementById("reset").addEventListener("click",()=>{setControls(original);load()});
+document.getElementById("openTab").addEventListener("click",()=>window.open(makeUrl(values()),"_blank","noopener"));
+setControls(original);load();
+</script>
+</body>
+</html>
